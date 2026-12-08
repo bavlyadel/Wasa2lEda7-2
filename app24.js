@@ -1,0 +1,133 @@
+/* v24: «تعديل خدمة» من نموذج «طلب جديد» — للخدام المكلّفين بالخدمة بس (الأعضاء والمسؤول من غير تغيير).
+   إلغاء الخدمة / تغيير ميعادها أو اسمها أو مكانها أو ملاحظاتها / تعديل جمعة التناول بتاعتها، والمدة بيحددها الخادم.
+   المسؤول بيوافق، والتعديل بيتطبق على الخدمة نفسها وبيرجع لوحده بعد المدة. (محتاج migration24) — ليه مفتاح تشغيل/إيقاف في الإعدادات. */
+(function(){
+const E=escapeHtml,$=id=>document.getElementById(id),ED='تعديل خدمة';
+const isSrv=()=>!!(currentProfile&&currentProfile.role==='server'&&currentUser);
+const isAdm=()=>!!(currentProfile&&currentProfile.role==='admin');
+const ar=n=>String(n).replace(/\d/g,d=>'٠١٢٣٤٥٦٧٨٩'[d]);
+const today=()=>new Date().toLocaleDateString('sv-SE',{timeZone:'Africa/Cairo'});
+const addD=(s,n)=>{const d=new Date(s+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10)};
+const dt=s=>{try{return dateText(s)}catch{return s}};
+const feat=()=>{try{const f=JSON.parse(localStorage.getItem('x-feat')||'{}');return f.edit!==false}catch{return true}};
+const msg=(t,err)=>{try{message('request-message',t,err)}catch{const m=$('request-message');if(m){m.textContent=t;m.className='message'+(err?' error':'')}}};
+
+/* ---------- عرض التعديل المؤقت على الخدمة نفسها (بعد جمعة التناول) ---------- */
+const ocs=applyCommShift;
+applyCommShift=function(list){
+  return ocs(list).map(s=>{
+    const o=s.ovr;if(!o||!(s.ovr_forever||(s.ovr_until&&s.service_date<=s.ovr_until)))return s;
+    return Object.assign({},s,{_ott:s.title,_onotes:s.notes,title:o.title||s.title,service_time:o.time||s.service_time,location:o.loc||s.location,notes:o.notes!=null?o.notes:s.notes,ovr_shift:true});
+  });
+};
+
+/* ---------- نموذج الطلب (للخادم) ---------- */
+let asg=[],loaded=false,sig='',st={k:'c',d:'1'};
+const step=s=>+s.repeat_days||7;
+const lbl=s=>`${s.title} — ${dt(s.service_date)}${s.service_time?' · '+t12(s.service_time):''}`;
+const mineList=()=>(window.xAllSvc||servicesCache||[]).filter(s=>String(s.service_date)>=today()&&asg.includes(String(s.id)));
+async function load(){
+  if(!db||!isSrv())return;
+  try{const a=await db.from('service_assignees').select('service_id,status').eq('user_id',currentUser.id);asg=(a.data||[]).filter(x=>x.status==='approved').map(x=>String(x.service_id));loaded=true}catch{}
+}
+const chip=(id,t,on)=>`<span class="ch${on?' on':''}" id="${id}" style="display:inline-block;padding:8px 14px;margin:3px;border:1px solid var(--line2);border-radius:99px;cursor:pointer;background:${on?'var(--blue)':'var(--item)'};color:${on?'#fff':'inherit'}">${t}</span>`;
+function ensureBlock(){
+  if($('x-ed'))return;const lab=$('request-details')&&$('request-details').closest('label');if(!lab)return;
+  lab.insertAdjacentHTML('beforebegin','<div id="x-ed" class="stack hidden"><label>الخدمة<select id="ed-s"></select></label><div><div class="fineprint">إيه التعديل على الخدمة؟</div><div id="ed-k"></div></div><div id="ed-f"></div><div><div class="fineprint">لمدة قد إيه؟ (انت اللي تحدد)</div><div id="ed-d"></div></div><div id="ed-o" class="hidden two-col"><label>عدد المرات<input id="ed-n" type="number" min="1" max="52" placeholder="مثلًا ٤"></label><label>أو لحد تاريخ<input id="ed-u" type="date"></label></div><div id="ed-c" class="hidden stack"></div><p class="fineprint" id="ed-pv"></p></div>');
+  const x=$('x-ed');
+  x.addEventListener('click',e=>{const c=e.target.closest('.ch');if(!c)return;const id=c.id;
+    if(id.startsWith('edk-'))st.k=id.slice(4);else if(id.startsWith('edd-'))st.d=id.slice(4);draw()});
+  x.addEventListener('input',pv);x.addEventListener('change',e=>{if(e.target.id==='ed-s'){sig='';draw()}else pv()});
+}
+const cur=()=>(window.xAllSvc||servicesCache||[]).find(s=>String(s.id)===String($('ed-s').value));
+function dates(s,n){const l=[];for(let k=0;k<n;k++)l.push(addD(s.service_date,k*step(s)));return l}
+function dur(){const m=st.d;if(m==='f')return{m:'f'};if(m==='1')return{m:'w',n:1};if(m==='2')return{m:'w',n:2};
+  const n=+$('ed-n').value,u=$('ed-u').value;if(u&&!n)return{m:'d',until:u};if(n)return{m:'w',n};return null}
+function pv(){const s=cur(),e=$('ed-pv');if(!s||!e)return;
+  if(st.d==='comm'){e.textContent='التعديل ده على جمعة التناول بتاعة الخدمة (الجمعة اللي تختارها كل شهر) ومش بمدة.';return}
+  const d=dur();if(!d){e.textContent='حدد المدة.';return}
+  if(d.m==='f'){e.textContent='هيفضل لحد ما المسؤول يرجّعها.';return}
+  let l=[];if(d.m==='w')l=dates(s,Math.min(d.n,52));else for(let t=s.service_date;t<=d.until&&l.length<60;t=addD(t,step(s)))l.push(t);
+  e.textContent=l.length?'هيتطبق على: '+l.slice(0,6).map(dt).join('، ')+(l.length>6?` …(و${ar(l.length-6)} تانيين)`:'')+' وبعدها الخدمة ترجع لوضعها.':'التاريخ لازم يكون بعد ميعاد الخدمة الجاية.'}
+function draw(){
+  const s=cur();if(!s)return;const base=(window.xAllSvc||[]).find(x=>x.id===s.id)||s,ot=(s._ot!==undefined?s._ot:s.service_time)||'',ol=s._ol!==undefined?s._ol:s.location;
+  $('ed-k').innerHTML=chip('edk-c','🚫 إلغاء الخدمة',st.k==='c')+chip('edk-t','🕒 تغيير الميعاد',st.k==='t')+chip('edk-d','✏ تعديل الاسم / التفاصيل',st.k==='d');
+  const comm=st.k!=='c';if(!comm&&st.d==='comm')st.d='1';
+  $('ed-d').innerHTML=chip('edd-1','المرة الجاية',st.d==='1')+chip('edd-2','مرتين',st.d==='2')+(comm?chip('edd-comm','🍞 جمعة التناول',st.d==='comm'):'')+chip('edd-o','⚙ مدة أخرى',st.d==='o')+chip('edd-f','دايمًا',st.d==='f');
+  $('ed-o').classList.toggle('hidden',st.d!=='o');
+  const c=$('ed-c'),f=$('ed-f');c.classList.toggle('hidden',st.d!=='comm');
+  if(st.d==='comm'){f.innerHTML='';const ords=(s.comm_ordinals&&s.comm_ordinals.length)?s.comm_ordinals:[1];
+    c.innerHTML='<div class="fineprint">أنهي جمعة في الشهر؟</div><div class="row-btns">'+[1,2,3,4,5].map(n=>`<label class="chk"><input type="checkbox" class="ed-co" value="${n}" ${ords.includes(n)?'checked':''}> الجمعة ${ar(n)}</label>`).join('')+`</div><div class="two-col"><label>الميعاد في التناول<input id="ed-ct" type="time" value="${(s.comm_time||'').slice(0,5)}"></label><label>المكان في التناول<input id="ed-cl" value="${E(s.comm_location||'')}"></label></div>`}
+  else if(st.k==='t')f.innerHTML=`<label>الميعاد الجديد<input id="ed-t" type="time" value="${ot.slice(0,5)}"></label>`;
+  else if(st.k==='d')f.innerHTML=`<label>الاسم<input id="ed-ti" value="${E(s._ott||s.title)}"></label><label>المكان<input id="ed-lo" value="${E(ol||'')}"></label><label>ملاحظات<input id="ed-no" value="${E(s._onotes!==undefined?s._onotes||'':s.notes||'')}"></label>`;
+  else f.innerHTML='<p class="fineprint">الخدمة كلها هتتلغي في المرات المحددة (مش إنت بس).</p>';
+  pv();
+}
+function fill(){
+  const mine=mineList(),key=mine.map(s=>s.id).join(',');
+  if(key!==sig){sig=key;const keep=$('ed-s').value;$('ed-s').innerHTML=mine.map(s=>`<option value="${s.id}">${E(lbl(s))}</option>`).join('');if(keep&&[...$('ed-s').options].some(o=>o.value===keep))$('ed-s').value=keep;draw()}
+  return mine.length>0;
+}
+function setup(){
+  const sel=$('request-type');if(!sel||!loaded||!isSrv())return;ensureBlock();if(!$('x-ed'))return;
+  const on=feat()&&fill();let o=[...sel.options].find(x=>x.value===ED);
+  if(on&&!o){sel.insertAdjacentHTML('beforeend',`<option value="${ED}">${ED}</option>`);o=[...sel.options].find(x=>x.value===ED)}
+  if(!on&&o){if(sel.value===ED){sel.selectedIndex=0}o.remove()}
+  change();
+}
+function change(){const sel=$('request-type');if(!sel||!$('x-ed')||!isSrv())return;const ed=sel.value===ED;$('x-ed').classList.toggle('hidden',!ed);
+  const sl=$('request-service')&&$('request-service').closest('label');if(sl&&(ed||sel.value==='تبديل خدمة'||sel.value==='نزول خدمة'))sl.classList.toggle('hidden',true);else if(sl&&!$('x-mv'))sl.classList.remove('hidden');
+  if(ed)$('request-details').required=false}
+document.addEventListener('change',e=>{if(e.target&&e.target.id==='request-type')change()});
+
+window.addEventListener('submit',async e=>{
+  if(!e.target||e.target.id!=='request-form'||!isSrv())return;
+  if($('request-type').value!==ED||!$('x-ed'))return;
+  e.stopImmediatePropagation();e.preventDefault();
+  const btn=e.target.querySelector('button[type=submit]');if(btn)btn.disabled=true;
+  try{
+    const s=cur();if(!s)return msg('اختار الخدمة.',true);let ch;
+    if(st.d==='comm'){const ords=[...document.querySelectorAll('.ed-co:checked')].map(c=>+c.value);
+      ch={kind:'comm',ords,time:$('ed-ct').value||null,loc:$('ed-cl').value.trim()||null};
+      if(!ords.length)return msg('اختار الجمعة.',true);if(!ch.time&&!ch.loc)return msg('اكتب ميعاد أو مكان التناول.',true)}
+    else{const d=dur();if(!d)return msg('حدد المدة.',true);
+      if(d.m==='w'&&(d.n<1||d.n>52))return msg('عدد المرات من ١ لـ ٥٢.',true);
+      if(st.k==='c')ch={kind:'cancel',dur:d};
+      else if(st.k==='t'){if(!$('ed-t').value)return msg('اكتب الميعاد الجديد.',true);ch={kind:'time',time:$('ed-t').value,dur:d}}
+      else ch={kind:'details',title:$('ed-ti').value.trim(),loc:$('ed-lo').value.trim(),notes:$('ed-no').value.trim(),dur:d}}
+    const r=await db.rpc('request_edit',{p_service:String(s.id),p_change:ch,p_reason:$('request-details').value.trim()||null});
+    if(r.error)return msg(/request_edit|schema cache/i.test(r.error.message)?'الميزة دي لسه متفعّلتش، كلّم المسؤول.':r.error.message,true);
+    $('request-details').value='';msg('تم إرسال الطلب للمسؤول.');await refreshData();
+  }finally{if(btn)btn.disabled=false}
+},true);
+
+/* ---------- قرار المسؤول ---------- */
+document.addEventListener('click',async e=>{
+  const b=e.target.closest&&e.target.closest('#admin-requests [data-request]'),it=b&&b.closest('.request-item');
+  if(!it||it.dataset.type!==ED||!isAdm())return;
+  e.stopImmediatePropagation();e.preventDefault();b.disabled=true;
+  const id=b.dataset.request,s2=b.dataset.status,r=await db.rpc('decide_edit',{p_id:id,p_status:s2});
+  if(r.error&&!/decide_edit|schema cache|does not exist/i.test(r.error.message)){alert(r.error.message);return refreshData()}
+  if(r.error||r.data===false){const u=await db.from('service_requests').update({status:s2}).eq('id',id);if(u.error)alert(u.error.message)}
+  refreshData();
+},true);
+
+/* ---------- «إعادة الخدمة» + قايمة التعديلات النشطة (إعدادات الأدمن) ---------- */
+function injectActive(el){
+  if(el.querySelector('#x-ea'))return;const b=document.createElement('div');b.id='x-ea';b.className='stack';el.appendChild(b);draw();
+  function draw(){
+    const L=(window.xAllSvc||[]).filter(s=>s.ovr_shift||(typeof xCx==='function'&&xCx(s)));
+    b.innerHTML='<hr style="border:0;border-top:1px solid var(--line);width:100%"><h2>🛠 تعديلات الخدمات النشطة</h2>'+(L.length?L.map(s=>{const cx=typeof xCx==='function'&&xCx(s);
+      return `<div class="request-item"><div class="request-top"><b>${E(s._ott||s.title)}</b><span class="status pending">${cx?'ملغاة':'معدّلة'}</span></div><p>${cx?'الخدمة ملغاة'+(s.cancel_until?' لحد '+E(dt(s.cancel_until)):' لحد ما ترجّعها'):`الخدمة معدّلة${s.ovr&&s.ovr.time?' — الميعاد '+E(s.ovr.time):''}${s.ovr&&s.ovr.title?' — الاسم: '+E(s.ovr.title):''}${s.ovr&&s.ovr.loc?' — المكان: '+E(s.ovr.loc):''}${s.ovr_forever?' (دايمًا)':s.ovr_until?' لحد '+E(dt(s.ovr_until)):''}`}</p><div class="request-controls"><button class="btn primary" data-ea="${s.id}" data-cx="${cx?1:0}" type="button">🔁 إعادة الخدمة</button></div></div>`}).join(''):'<p class="muted">مفيش خدمات ملغاة أو معدّلة دلوقتي.</p>');
+    b.querySelectorAll('[data-ea]').forEach(x=>x.onclick=async()=>{if(!confirm('إعادة الخدمة لوضعها الأصلي؟'))return;x.disabled=true;
+      const r=x.dataset.cx==='1'?await db.rpc('resume_service',{p_id:x.dataset.ea,p_notify:true}):await db.rpc('restore_service_edit',{p_id:x.dataset.ea});
+      if(r.error){alert(r.error.message);x.disabled=false;return}await refreshData();draw()});
+  }
+}
+function tick(){if(isAdm()&&feat()){const s=$('x-set');if(s&&s.offsetParent)injectActive(s)}
+  else{const e=$('x-ea');if(e)e.remove()}}
+const orig=refreshData;
+refreshData=async function(){await orig();await load();setup();const e=$('x-ea');if(e)e.remove()};
+setInterval(()=>{tick();setup()},1500);
+if(currentUser&&currentProfile)refreshData();
+})();

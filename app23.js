@@ -4,9 +4,9 @@ const E=escapeHtml,$=id=>document.getElementById(id);
 const isAdm=()=>!!(currentProfile&&currentProfile.role==='admin');
 const isSrv=()=>!!(currentProfile&&currentProfile.role==='server');
 const ar=n=>String(n).replace(/\d/g,d=>'٠١٢٣٤٥٦٧٨٩'[d]);
-let F={backup:true,suggest:true,avail:true,usage:true};
+let F={backup:true,suggest:true,avail:true,usage:true,edit:true};
 try{F=Object.assign(F,JSON.parse(localStorage.getItem('x-feat')||'{}'))}catch{}
-async function loadF(){if(!db||!currentUser)return;try{const r=await db.from('app_settings').select('value').eq('key','features').maybeSingle();if(r.data&&r.data.value){F=Object.assign({backup:true,suggest:true,avail:true,usage:true},r.data.value);try{localStorage.setItem('x-feat',JSON.stringify(F))}catch{}}}catch{}}
+async function loadF(){if(!db||!currentUser)return;try{const r=await db.from('app_settings').select('value').eq('key','features').maybeSingle();if(r.data&&r.data.value){F=Object.assign({backup:true,suggest:true,avail:true,usage:true,edit:true},r.data.value);try{localStorage.setItem('x-feat',JSON.stringify(F))}catch{}}}catch{}}
 const iso=d=>d.toLocaleDateString('sv-SE',{timeZone:'Africa/Cairo'});
 const todayS=()=>iso(new Date());
 const addD=(s,n)=>{const d=new Date(s+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10)};
@@ -111,7 +111,7 @@ function syncNav(){
 /* ---------- إعدادات الأدمن: مفاتيح التشغيل + حقن اللوحات ---------- */
 function injectToggles(el){
   const b=box(el,'x-ft',`<h2>🧩 المزايا الجديدة (تشغيل / إيقاف)</h2><p class="muted">أي ميزة توقفها بتختفي من الموقع، وبياناتها بتفضل محفوظة.</p>
-   ${[['backup','💾 النسخة الاحتياطية'],['suggest','✨ الجدول المقترح + متابعة التأكيدات'],['avail','📅 إتاحة الخدام وتأكيد الحضور (للخدام)'],['usage','📈 قياس استخدام الموقع']].map(([k,t])=>`<label class="chk"><input type="checkbox" data-k="${k}" ${F[k]?'checked':''}> ${t}</label>`).join('')}
+   ${[['backup','💾 النسخة الاحتياطية'],['suggest','✨ الجدول المقترح + متابعة التأكيدات'],['avail','📅 إتاحة الخدام وتأكيد الحضور (للخدام)'],['usage','📈 قياس استخدام الموقع'],['edit','🛠 طلبات تعديل الخدمة (إلغاء / ميعاد / تفاصيل / تناول + إعادة الخدمة)']].map(([k,t])=>`<label class="chk"><input type="checkbox" data-k="${k}" ${F[k]?'checked':''}> ${t}</label>`).join('')}
    <div class="row-btns"><button class="btn primary" id="ft-s" type="button">حفظ</button></div><p class="message" id="ft-m"></p>`);if(!b)return;
   b.querySelector('#ft-s').onclick=async()=>{const v={};b.querySelectorAll('[data-k]').forEach(c=>v[c.dataset.k]=c.checked);const x=await db.rpc('set_setting',{p_key:'features',p_value:v}),m=b.querySelector('#ft-m');
     if(x.error){m.textContent=x.error.message;return}F=v;try{localStorage.setItem('x-feat',JSON.stringify(v))}catch{}m.textContent='تم الحفظ ✅ (اعمل تحديث للصفحة لو لسه شايف الأقسام)';

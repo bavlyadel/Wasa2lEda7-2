@@ -123,7 +123,7 @@ function edit(id){
   const s=(window.xAllSvc||servicesCache).find(x=>x.id==id), cur=A.filter(x=>x.service_id==id);
   let d=$('x-dlg');if(!d){d=document.createElement('dialog');d.id='x-dlg';document.body.append(d)}
   d.innerHTML=`<div class="stack"><h3>تعديل الخدمة</h3>
-  <label>الاسم<input id="e-t" value="${E(s.title)}"></label>
+  <label>الاسم<input id="e-t" value="${E(s._ott!==undefined?s._ott:s.title)}"></label>
   <div class="two-col"><label>التاريخ<input id="e-d" type="date" value="${s.service_date}"></label><label>الميعاد<input id="e-h" type="time" value="${((s._ot||s.service_time)||'').slice(0,5)}"></label></div>
   ${s.comm_shift?'<p class="muted">⚠️ الميعاد والمكان بيتغيروا أوتوماتيك في جمعة التناول دي. اللي تحت هو الأصلي.</p>':''}
   <label>المكان<input id="e-l" value="${E(s._ol!==undefined?s._ol:s.location)}"></label>
@@ -135,7 +135,7 @@ function edit(id){
   <small class="muted">هيتطبق على الخدمة دي بس، وباقي الخدمات ما بتتأثرش.</small>
   <div class="comm-ex" id="e-cex"></div></div>
   <label>جمعة التناول (1-4)<input id="e-com" type="number" min="0" max="4" value="${s.communion_n||''}"></label>
-  <label>ملاحظات<input id="e-n" value="${E(s.notes||'')}"></label>
+  <label>ملاحظات<input id="e-n" value="${E((s._onotes!==undefined?s._onotes:s.notes)||'')}"></label>
   <b>الخدام</b><small class="muted">📌 التثبيت: الخادم المثبّت بيفضل في الخدمة حتى بعد ما تخلص، للمدة اللي تختارها.</small>${M.map(m=>{const c0=cur.find(x=>x.user_id==m.id),pc=c0&&c0.pinned;return `<div class="pin-row"><label class="chk"><input type="checkbox" value="${m.id}" ${c0?'checked':''}> ${E(m.full_name||m.email)}</label><select data-pin="${m.id}"><option value="none">غير مثبّت</option>${pc?`<option value="cur" selected>${c0.pin_until?'مثبّت لحد '+c0.pin_until:'مثبّت للأبد'} (زي ما هو)</option>`:''}<option value="7">📌 أسبوع</option><option value="14">📌 أسبوعين</option><option value="30">📌 شهر</option><option value="90">📌 ٣ شهور</option><option value="180">📌 ٦ شهور</option><option value="forever">📌 للأبد</option></select></div>`}).join('')}
   <label>أسماء من غير حساب (اسم في كل سطر)<textarea id="e-x" rows="2">${E(cur.filter(x=>!x.user_id).map(x=>x.name).join('\n'))}</textarea></label>
   <div class="row-btns"><button class="btn primary" id="e-save">حفظ</button><button class="btn ghost" id="e-close">إلغاء</button><button class="btn" id="e-del">حذف الخدمة</button></div></div>`;
