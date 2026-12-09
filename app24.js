@@ -3,7 +3,7 @@
    المسؤول بيوافق، والتعديل بيتطبق على الخدمة نفسها وبيرجع لوحده بعد المدة. (محتاج migration24) — ليه مفتاح تشغيل/إيقاف في الإعدادات. */
 (function(){
 const E=escapeHtml,$=id=>document.getElementById(id),ED='تعديل خدمة';
-const isSrv=()=>!!(currentProfile&&currentProfile.role==='server'&&currentUser);
+const isSrv=()=>!!(currentProfile&&currentProfile.role!=='admin'&&currentUser); /* أي حد مش أدمن؛ مين يظهرله بالظبط بيتحدد من إعدادات الأدمن (edit_access) */
 const isAdm=()=>!!(currentProfile&&currentProfile.role==='admin');
 const ar=n=>String(n).replace(/\d/g,d=>'٠١٢٣٤٥٦٧٨٩'[d]);
 const today=()=>new Date().toLocaleDateString('sv-SE',{timeZone:'Africa/Cairo'});
@@ -22,13 +22,14 @@ applyCommShift=function(list){
 };
 
 /* ---------- نموذج الطلب (للخادم) ---------- */
-let asg=[],loaded=false,sig='',st={k:'c',d:'1'};
+let asg=[],loaded=false,sig='',st={k:'c',d:'1'},acc={allowed:false,scope:'a'};
 const step=s=>+s.repeat_days||7;
 const lbl=s=>`${s.title} — ${dt(s.service_date)}${s.service_time?' · '+t12(s.service_time):''}`;
-const mineList=()=>(window.xAllSvc||servicesCache||[]).filter(s=>String(s.service_date)>=today()&&asg.includes(String(s.id)));
+const mineList=()=>(window.xAllSvc||servicesCache||[]).filter(s=>String(s.service_date)>=today()&&(acc.scope==='b'||asg.includes(String(s.id))));
 async function load(){
   if(!db||!isSrv())return;
-  try{const a=await db.from('service_assignees').select('service_id,status').eq('user_id',currentUser.id);asg=(a.data||[]).filter(x=>x.status==='approved').map(x=>String(x.service_id));loaded=true}catch{}
+  try{const a=await db.from('service_assignees').select('service_id,status').eq('user_id',currentUser.id);asg=(a.data||[]).filter(x=>x.status==='approved').map(x=>String(x.service_id));
+    const r=await db.rpc('edit_access_me');acc=(!r.error&&r.data&&typeof r.data==='object')?r.data:(isSrv()&&currentProfile.role==='server'?{allowed:asg.length>0,scope:'a'}:{allowed:false,scope:'a'});loaded=true}catch{}
 }
 const chip=(id,t,on)=>`<span class="ch${on?' on':''}" id="${id}" style="display:inline-block;padding:8px 14px;margin:3px;border:1px solid var(--line2);border-radius:99px;cursor:pointer;background:${on?'var(--blue)':'var(--item)'};color:${on?'#fff':'inherit'}">${t}</span>`;
 function ensureBlock(){
@@ -70,7 +71,7 @@ function fill(){
 }
 function setup(){
   const sel=$('request-type');if(!sel||!loaded||!isSrv())return;ensureBlock();if(!$('x-ed'))return;
-  const on=feat()&&fill();let o=[...sel.options].find(x=>x.value===ED);
+  const on=feat()&&acc.allowed&&fill();let o=[...sel.options].find(x=>x.value===ED);
   if(on&&!o){sel.insertAdjacentHTML('beforeend',`<option value="${ED}">${ED}</option>`);o=[...sel.options].find(x=>x.value===ED)}
   if(!on&&o){if(sel.value===ED){sel.selectedIndex=0}o.remove()}
   change();
@@ -124,8 +125,37 @@ function injectActive(el){
       if(r.error){alert(r.error.message);x.disabled=false;return}await refreshData();draw()});
   }
 }
-function tick(){if(isAdm()&&feat()){const s=$('x-set');if(s&&s.offsetParent)injectActive(s)}
-  else{const e=$('x-ea');if(e)e.remove()}}
+
+/* ---------- إعدادات الأدمن: مين يظهرله «تعديل خدمة» ---------- */
+async function injectAccess(el){
+  if(el.querySelector('#x-ac'))return;const b=document.createElement('div');b.id='x-ac';b.className='stack';el.appendChild(b);
+  let c={types:{assigned:true,server:false,member:false},allow:[],deny:[],scope:'a'},P=[];
+  try{const r=await db.from('app_settings').select('value').eq('key','edit_access').maybeSingle();if(r.data&&r.data.value)c=Object.assign(c,r.data.value);c.types=Object.assign({assigned:false,server:false,member:false},(r.data&&r.data.value&&r.data.value.types)||{assigned:true});}catch{}
+  try{const r=await db.from('profiles').select('id,full_name,role,approved').eq('approved',true).order('full_name');P=(r.data||[]).filter(p=>p.role!=='admin')}catch{}
+  const nm=id=>{const p=P.find(x=>x.id===id);return p?`${E(p.full_name||'؟')} (${p.role==='server'?'خادم':'عضو'})`:'محذوف'};
+  const list=(k)=>(c[k]||[]).map(id=>`<div class="sc" style="display:flex;justify-content:space-between;padding:6px 10px;border:1px solid var(--line);border-radius:10px;margin:3px 0"><span>${nm(id)}</span><button type="button" class="btn ghost" data-rm="${k}:${id}">✕</button></div>`).join('')||'<p class="muted">مفيش.</p>';
+  const opts=k=>`<option value="">+ ضيف شخص…</option>`+P.filter(p=>!(c.allow||[]).includes(p.id)&&!(c.deny||[]).includes(p.id)).map(p=>`<option value="${p.id}">${E(p.full_name||'؟')} (${p.role==='server'?'خادم':'عضو'})</option>`).join('');
+  const draw=()=>{b.innerHTML=`<hr style="border:0;border-top:1px solid var(--line);width:100%"><h2>🔐 مين يظهرله «تعديل خدمة»؟</h2><p class="muted">بتغيّره في أي وقت، والتغيير بيسري فورًا.</p>
+   <h3>١) حسب النوع</h3>
+   <label class="chk"><input type="checkbox" data-t="assigned" ${c.types.assigned?'checked':''}> أي حد مكلّف بخدمة قادمة</label>
+   <label class="chk"><input type="checkbox" data-t="server" ${c.types.server?'checked':''}> أي خادم (حتى لو مش مكلّف)</label>
+   <label class="chk"><input type="checkbox" data-t="member" ${c.types.member?'checked':''}> الأعضاء</label>
+   <h3>٢) أشخاص بعينهم</h3><b>✅ مسموح لهم دايمًا</b>${list('allow')}<select data-add="allow">${opts()}</select>
+   <b>🚫 مستبعدين (ما يظهرش لهم حتى لو نوعهم مسموح)</b>${list('deny')}<select data-add="deny">${opts()}</select>
+   <h3>يعدّل أنهي خدمة؟</h3>
+   <label class="chk"><input type="radio" name="x-sc" value="a" ${c.scope!=='b'?'checked':''}> أ) الخدمات المكلّف بيها بس (الأسلم)</label>
+   <label class="chk"><input type="radio" name="x-sc" value="b" ${c.scope==='b'?'checked':''}> ب) أي خدمة قادمة (والموافقة بتفضل ليك)</label>
+   <div class="row-btns"><button class="btn primary" id="ac-s" type="button">حفظ</button></div><p class="message" id="ac-m"></p>`;
+   b.querySelectorAll('[data-t]').forEach(x=>x.onchange=()=>{c.types[x.dataset.t]=x.checked});
+   b.querySelectorAll('[name=x-sc]').forEach(x=>x.onchange=()=>{c.scope=x.value});
+   b.querySelectorAll('[data-add]').forEach(x=>x.onchange=()=>{if(!x.value)return;const k=x.dataset.add;(c[k]=c[k]||[]).push(x.value);draw()});
+   b.querySelectorAll('[data-rm]').forEach(x=>x.onclick=()=>{const[k,id]=x.dataset.rm.split(':');c[k]=(c[k]||[]).filter(i=>i!==id);draw()});
+   b.querySelector('#ac-s').onclick=async()=>{const m=b.querySelector('#ac-m');const v={types:c.types,allow:c.allow||[],deny:c.deny||[],scope:c.scope==='b'?'b':'a'};
+     const r=await db.rpc('set_setting',{p_key:'edit_access',p_value:v});m.textContent=r.error?r.error.message:'تم الحفظ ✅ — بيسري فورًا'}};
+  draw();
+}
+function tick(){if(isAdm()&&feat()){const s=$('x-set');if(s&&s.offsetParent){injectActive(s);injectAccess(s)}}
+  else{['x-ea','x-ac'].forEach(i=>{const e=$(i);if(e)e.remove()})}}
 const orig=refreshData;
 refreshData=async function(){await orig();await load();setup();const e=$('x-ea');if(e)e.remove()};
 setInterval(()=>{tick();setup()},1500);
