@@ -135,7 +135,7 @@ async function refreshData(){
   if(error){$("services-body").innerHTML=`<tr><td colspan="7" class="empty">تعذر تحميل الجدول: ${escapeHtml(error.message)}</td></tr>`;return;}
   window.xAllSvc=applyCommShift((services||[]).slice().sort((a,b)=>(a.service_date+(a.service_time||"")).localeCompare(b.service_date+(b.service_time||""))));
   servicesCache=window.xAllSvc.filter(s=>!xCx(s)); /* الخدمات الملغاة بره servicesCache (مش بتظهر في الباقي) وبتظهر في الجدول بس */
-  const upcoming=servicesCache.filter(s=>s.service_date>=new Date().toISOString().slice(0,10));
+  const upcoming=servicesCache.filter(s=>s.service_date>=new Date().toLocaleDateString("sv-SE",{timeZone:"Africa/Cairo"}));
   $("stat-upcoming").textContent=upcoming.length;
   $("stat-mine").textContent=servicesCache.filter(s=>s.assignee_id===currentUser.id).length;
   $("services-body").innerHTML=servicesCache.length?servicesCache.map(s=>`<tr><td><strong>${escapeHtml(s.title)}</strong></td><td>${dateText(s.service_date)}</td><td>${escapeHtml(t12(s.service_time))}</td><td>${escapeHtml(s.location)}</td><td>${escapeHtml(s.assignee_name||"—")}</td><td>${escapeHtml(s.notes||"—")}</td><td>${escapeHtml(communionText(s))}</td></tr>`).join(""):`<tr><td colspan="7" class="empty">لا توجد خدمات مضافة حتى الآن.</td></tr>`;

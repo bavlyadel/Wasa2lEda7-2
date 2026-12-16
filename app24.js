@@ -17,7 +17,7 @@ const ocs=applyCommShift;
 applyCommShift=function(list){
   return ocs(list).map(s=>{
     const o=s.ovr;if(!o||!(s.ovr_forever||(s.ovr_until&&s.service_date<=s.ovr_until)))return s;
-    return Object.assign({},s,{_ott:s.title,_onotes:s.notes,title:o.title||s.title,service_time:o.time||s.service_time,location:o.loc||s.location,notes:o.notes!=null?o.notes:s.notes,ovr_shift:true});
+    return Object.assign({},s,{_ott:s.title,_onotes:s.notes,title:s.title,service_time:o.time||s.service_time,location:o.loc||s.location,notes:o.notes_add?(s.notes?s.notes+' — '+o.notes_add:o.notes_add):s.notes,ovr_shift:true});
   });
 };
 
@@ -51,8 +51,8 @@ function pv(){const s=cur(),e=$('ed-pv');if(!s||!e)return;
   let l=[];if(d.m==='w')l=dates(s,Math.min(d.n,52));else for(let t=s.service_date;t<=d.until&&l.length<60;t=addD(t,step(s)))l.push(t);
   e.textContent=l.length?'هيتطبق على: '+l.slice(0,6).map(dt).join('، ')+(l.length>6?` …(و${ar(l.length-6)} تانيين)`:'')+' وبعدها الخدمة ترجع لوضعها.':'التاريخ لازم يكون بعد ميعاد الخدمة الجاية.'}
 function draw(){
-  const s=cur();if(!s)return;const base=(window.xAllSvc||[]).find(x=>x.id===s.id)||s,ot=(s._ot!==undefined?s._ot:s.service_time)||'',ol=s._ol!==undefined?s._ol:s.location;
-  $('ed-k').innerHTML=chip('edk-c','🚫 إلغاء الخدمة',st.k==='c')+chip('edk-t','🕒 تغيير الميعاد',st.k==='t')+chip('edk-d','✏ تعديل الاسم / التفاصيل',st.k==='d');
+  const s=cur();if(!s)return;const ot=s.service_time||'',ol=s.location;st.ol=ol; /* المعروض فعلًا (بعد جمعة التناول)، مش الأساسي */
+  $('ed-k').innerHTML=chip('edk-c','🚫 إلغاء الخدمة',st.k==='c')+chip('edk-t','🕒 تغيير الميعاد',st.k==='t')+chip('edk-d','✏ المكان / إضافة ملاحظة',st.k==='d');
   const comm=st.k!=='c';if(!comm&&st.d==='comm')st.d='1';
   $('ed-d').innerHTML=chip('edd-1','المرة الجاية',st.d==='1')+chip('edd-2','مرتين',st.d==='2')+(comm?chip('edd-comm','🍞 جمعة التناول',st.d==='comm'):'')+chip('edd-o','⚙ مدة أخرى',st.d==='o')+chip('edd-f','دايمًا',st.d==='f');
   $('ed-o').classList.toggle('hidden',st.d!=='o');
@@ -60,7 +60,7 @@ function draw(){
   if(st.d==='comm'){f.innerHTML='';const ords=(s.comm_ordinals&&s.comm_ordinals.length)?s.comm_ordinals:[1];
     c.innerHTML='<div class="fineprint">أنهي جمعة في الشهر؟</div><div class="row-btns">'+[1,2,3,4,5].map(n=>`<label class="chk"><input type="checkbox" class="ed-co" value="${n}" ${ords.includes(n)?'checked':''}> الجمعة ${ar(n)}</label>`).join('')+`</div><div class="two-col"><label>الميعاد في التناول<input id="ed-ct" type="time" value="${(s.comm_time||'').slice(0,5)}"></label><label>المكان في التناول<input id="ed-cl" value="${E(s.comm_location||'')}"></label></div>`}
   else if(st.k==='t')f.innerHTML=`<label>الميعاد الجديد<input id="ed-t" type="time" value="${ot.slice(0,5)}"></label>`;
-  else if(st.k==='d')f.innerHTML=`<label>الاسم<input id="ed-ti" value="${E(s._ott||s.title)}"></label><label>المكان<input id="ed-lo" value="${E(ol||'')}"></label><label>ملاحظات<input id="ed-no" value="${E(s._onotes!==undefined?s._onotes||'':s.notes||'')}"></label>`;
+  else if(st.k==='d')f.innerHTML=`<label>المكان<input id="ed-lo" value="${E(ol||'')}"></label><label>إضافة ملاحظة (اختياري)<input id="ed-no" placeholder="اكتب الملاحظة اللي عايز تضيفها" maxlength="300"></label>`;
   else f.innerHTML='<p class="fineprint">الخدمة كلها هتتلغي في المرات المحددة (مش إنت بس).</p>';
   pv();
 }
@@ -95,7 +95,7 @@ window.addEventListener('submit',async e=>{
       if(d.m==='w'&&(d.n<1||d.n>52))return msg('عدد المرات من ١ لـ ٥٢.',true);
       if(st.k==='c')ch={kind:'cancel',dur:d};
       else if(st.k==='t'){if(!$('ed-t').value)return msg('اكتب الميعاد الجديد.',true);ch={kind:'time',time:$('ed-t').value,dur:d}}
-      else ch={kind:'details',title:$('ed-ti').value.trim(),loc:$('ed-lo').value.trim(),notes:$('ed-no').value.trim(),dur:d}}
+      else ch={kind:'details',loc:($('ed-lo').value.trim()===(st.ol||'')?'':$('ed-lo').value.trim()),notes_add:$('ed-no').value.trim(),dur:d}}
     const r=await db.rpc('request_edit',{p_service:String(s.id),p_change:ch,p_reason:$('request-details').value.trim()||null});
     if(r.error)return msg(/request_edit|schema cache/i.test(r.error.message)?'الميزة دي لسه متفعّلتش، كلّم المسؤول.':r.error.message,true);
     $('request-details').value='';msg('تم إرسال الطلب للمسؤول.');await refreshData();
@@ -119,7 +119,7 @@ function injectActive(el){
   function draw(){
     const L=(window.xAllSvc||[]).filter(s=>s.ovr_shift||(typeof xCx==='function'&&xCx(s)));
     b.innerHTML='<hr style="border:0;border-top:1px solid var(--line);width:100%"><h2>🛠 تعديلات الخدمات النشطة</h2>'+(L.length?L.map(s=>{const cx=typeof xCx==='function'&&xCx(s);
-      return `<div class="request-item"><div class="request-top"><b>${E(s._ott||s.title)}</b><span class="status pending">${cx?'ملغاة':'معدّلة'}</span></div><p>${cx?'الخدمة ملغاة'+(s.cancel_until?' لحد '+E(dt(s.cancel_until)):' لحد ما ترجّعها'):`الخدمة معدّلة${s.ovr&&s.ovr.time?' — الميعاد '+E(s.ovr.time):''}${s.ovr&&s.ovr.title?' — الاسم: '+E(s.ovr.title):''}${s.ovr&&s.ovr.loc?' — المكان: '+E(s.ovr.loc):''}${s.ovr_forever?' (دايمًا)':s.ovr_until?' لحد '+E(dt(s.ovr_until)):''}`}</p><div class="request-controls"><button class="btn primary" data-ea="${s.id}" data-cx="${cx?1:0}" type="button">🔁 إعادة الخدمة</button></div></div>`}).join(''):'<p class="muted">مفيش خدمات ملغاة أو معدّلة دلوقتي.</p>');
+      return `<div class="request-item"><div class="request-top"><b>${E(s._ott||s.title)}</b><span class="status pending">${cx?'ملغاة':'معدّلة'}</span></div><p>${cx?'الخدمة ملغاة'+(s.cancel_until?' لحد '+E(dt(s.cancel_until)):' لحد ما ترجّعها'):`الخدمة معدّلة${s.ovr&&s.ovr.time?' — الميعاد '+E(s.ovr.time):''}${s.ovr&&s.ovr.notes_add?' — إضافة ملاحظة: '+E(s.ovr.notes_add):''}${s.ovr&&s.ovr.loc?' — المكان: '+E(s.ovr.loc):''}${s.ovr_forever?' (دايمًا)':s.ovr_until?' لحد '+E(dt(s.ovr_until)):''}`}</p><div class="request-controls"><button class="btn primary" data-ea="${s.id}" data-cx="${cx?1:0}" type="button">🔁 إعادة الخدمة</button></div></div>`}).join(''):'<p class="muted">مفيش خدمات ملغاة أو معدّلة دلوقتي.</p>');
     b.querySelectorAll('[data-ea]').forEach(x=>x.onclick=async()=>{if(!confirm('إعادة الخدمة لوضعها الأصلي؟'))return;x.disabled=true;
       const r=x.dataset.cx==='1'?await db.rpc('resume_service',{p_id:x.dataset.ea,p_notify:true}):await db.rpc('restore_service_edit',{p_id:x.dataset.ea});
       if(r.error){alert(r.error.message);x.disabled=false;return}await refreshData();draw()});
@@ -156,6 +156,14 @@ async function injectAccess(el){
 }
 function tick(){if(isAdm()&&feat()){const s=$('x-set');if(s&&s.offsetParent){injectActive(s);injectAccess(s)}}
   else{['x-ea','x-ac'].forEach(i=>{const e=$(i);if(e)e.remove()})}}
+
+/* v28: طلب الأدوات — يعرض الميعاد الفعلي (بعد جمعة التناول/التعديل) تحت اختيار الخدمة */
+function toolHint(){const sel=$('request-service');const box=$('x-tool');if(!sel||!box)return;let h=$('x-th');
+  if(!h){h=document.createElement('p');h.id='x-th';h.className='fineprint';h.style.fontWeight='700';box.appendChild(h)}
+  const s=sel.value&&(window.xAllSvc||servicesCache||[]).find(x=>String(x.id)===sel.value);
+  if(!s||$('request-type').value!=='طلب أدوات'){h.textContent='';return}
+  h.textContent='⏱ ميعاد الخدمة المحسوب للطلب: '+dateText(s.service_date)+' — '+t12((s.service_time||'').slice(0,5))+(s.comm_shift?' (ميعاد جمعة التناول)':'')}
+document.addEventListener('change',e=>{if(e.target&&(e.target.id==='request-service'||e.target.id==='request-type'))setTimeout(toolHint,0)});
 const orig=refreshData;
 refreshData=async function(){await orig();await load();setup();const e=$('x-ea');if(e)e.remove()};
 setInterval(()=>{tick();setup()},1500);
