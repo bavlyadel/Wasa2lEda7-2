@@ -129,9 +129,9 @@ function edit(id){
   <label>المكان<input id="e-l" value="${E(s._ol!==undefined?s._ol:s.location)}"></label>
   <div class="two-col"><label>عدد الخدام المطلوب<input id="e-need" type="number" min="1" value="${s.needed||1}"></label><label>تتكرر كل (يوم)<input id="e-rep" type="number" min="0" placeholder="7 = أسبوعي" value="${s.repeat_days||''}"></label></div>
   <div class="comm-box"><b>🕊 جمعة التناول — للخدمة دي بس</b>
-  <label class="chk"><input type="checkbox" id="e-con" ${s.comm_on?'checked':''}> تغيير ميعاد/مكان الخدمة دي في جمعة التناول</label>
-  <div class="row-btns">${[1,2,3,4,5].map(n=>`<label class="chk"><input type="checkbox" class="e-co" value="${n}" ${(s.comm_ordinals||[]).includes(n)?'checked':''}> الجمعة ${n}</label>`).join('')}</div>
-  <div class="two-col"><label>الميعاد في التناول<input id="e-ct" type="time" value="${(s.comm_time||'').slice(0,5)}"></label><label>المكان في التناول<input id="e-cl" value="${E(s.comm_location||'')}" placeholder="سيب فاضي لو المكان مش هيتغير"></label></div>
+  <label class="chk"><input type="checkbox" id="e-con" ${(s._cb||s).comm_on?'checked':''}> تغيير ميعاد/مكان الخدمة دي في جمعة التناول</label>
+  <div class="row-btns">${[1,2,3,4,5].map(n=>`<label class="chk"><input type="checkbox" class="e-co" value="${n}" ${((s._cb||s).comm_ordinals||[]).includes(n)?'checked':''}> الجمعة ${n}</label>`).join('')}</div>
+  <div class="two-col"><label>الميعاد في التناول<input id="e-ct" type="time" value="${((s._cb||s).comm_time||'').slice(0,5)}"></label><label>المكان في التناول<input id="e-cl" value="${E((s._cb||s).comm_location||'')}" placeholder="سيب فاضي لو المكان مش هيتغير"></label></div>
   <small class="muted">هيتطبق على الخدمة دي بس، وباقي الخدمات ما بتتأثرش.</small>
   <div class="comm-ex" id="e-cex"></div></div>
   <label>جمعة التناول (1-4)<input id="e-com" type="number" min="0" max="4" value="${s.communion_n||''}"></label>

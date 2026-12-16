@@ -152,9 +152,9 @@ function monthEvents(y,m){
     for(let d=1;d<=last;d++){const ds=`${y}-${p2(m)}-${p2(d)}`,n=dnum(ds);let ev=null;
       if(n===base)ev={s,real:true,time:s.service_time,loc:s.location,comm:!!s.comm_shift};
       else if(rep>0&&n>base&&(n-base)%rep===0){
-        const dow=new Date(Date.UTC(y,m-1,d)).getUTCDay(),ord=Math.ceil(d/7),hit=s.comm_on&&dow===5&&(s.comm_ordinals||[]).includes(ord);
+        const dow=new Date(Date.UTC(y,m-1,d)).getUTCDay(),ord=Math.ceil(d/7),cf=window.xCommFor?window.xCommFor(s,ds):{on:s.comm_on,ords:s.comm_ordinals,time:s.comm_time,loc:s.comm_location},hit=cf.on&&dow===5&&(cf.ords||[]).includes(ord);
         const ot=s._ot!==undefined?s._ot:s.service_time,ol=s._ol!==undefined?s._ol:s.location;
-        ev={s,real:false,time:hit&&s.comm_time?s.comm_time:ot,loc:hit&&s.comm_location?s.comm_location:ol,comm:!!hit}}
+        ev={s,real:false,time:hit&&cf.time?cf.time:ot,loc:hit&&cf.loc?cf.loc:ol,comm:!!hit}}
       if(ev){ev.cx=!!(s.cancel_forever||(s.cancel_until&&ds<=s.cancel_until));(map[d]=map[d]||[]).push(ev)}}});
   return map;
 }
