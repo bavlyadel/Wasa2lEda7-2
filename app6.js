@@ -130,19 +130,22 @@ async function loadDir(){
   const d=r.data||[];let m=[];
   if(isAdmin()){m=(await db.rpc('members_directory')).data||[]}
   let st=[];
-  if(isAdmin()){const q=await db.from('profiles').select('id,full_name,email,phone,phones,service_name,service_keeper,role').eq('approved',true).in('role',['server','admin']).order('full_name');st=q.data||[]}
-  const tabs=isAdmin()?['الفهرس العام','أعضاء الخدمات (للمسؤولين فقط)','الخدام وبياناتهم','الخدام حسب الخدمة']:['الخدام'];
+  if(isAdmin()){const q=await db.rpc('all_people');if(q.error){el.innerHTML='<h2>فهرس الخدام</h2><p class="empty">شغّل migration30 في Supabase. '+E(q.error.message)+'</p>';return}st=q.data||[]}
+  const rl=p=>p.role==='admin'?'مسؤول':p.role==='server'?'خادم':'عضو';
+  const tag=p=>`<span class="status">${rl(p)}${p.approved===false?' · لسه متوافقش عليه':''}</span>`;
+  const tabs=isAdmin()?['الفهرس العام','أعضاء الخدمات (للمسؤولين فقط)','الخدام وبياناتهم']:['الخدام'];
   const phs=p=>[p.phone,...(p.phones||[]).slice(1)].filter(Boolean);
   const person=p=>`<p style="margin:8px 0 0"><b>${E(p.full_name||'—')}</b></p>${phs(p).map(n=>`<span class="muted">${E(n)}</span>${ct({phone:n})}`).join('')}`;
   const svs=p=>String(p.service_name||'').split('،').map(x=>x.trim()).filter(Boolean);if(dirTab>=tabs.length)dirTab=0;
   let body='';
-  if(dirTab===0)body=`<div class="dir-grid">${d.map(p=>`<article class="request-item"><strong>${E(p.full_name||'—')}</strong>${p.role==='admin'?' <span class="status approved">مسؤول</span>':''}<p style="margin:6px 0 0">${p.service_name?'خادم بخدمة: '+E(p.service_name):''}${p.service_keeper?'<br>أمين الخدمة: '+E(p.service_keeper):''}</p>${ct(p)}${isAdmin()?`<div class="row-btns"><button class="btn ghost" data-em="${p.id}">✏️ تعديل</button></div>`:''}</article>`).join('')||'<p class="empty">لا يوجد خدام في الفهرس.</p>'}</div>`;
-  else if(dirTab===2)body=`<div class="dir-grid">${st.map(p=>`<article class="request-item">${person(p)}<p style="margin:6px 0 0">البريد: ${E(p.email||'—')}<br>الخدمات: ${E(svs(p).join('، ')||'—')}<br>أمين الخدمة: ${E(p.service_keeper||'—')}</p><div class="row-btns"><button class="btn ghost" data-em="${p.id}">✏️ تعديل</button></div></article>`).join('')||'<p class="empty">مفيش بيانات.</p>'}</div>`;
-  else if(dirTab===3){const g={};st.forEach(p=>(svs(p).length?svs(p):['بدون خدمة']).forEach(k=>(g[k]=g[k]||[]).push(p)));
-    body=`<div class="dir-grid">${Object.keys(g).sort().map(k=>`<div class="request-item"><div class="request-top"><strong>${E(k)}</strong><span class="status">${g[k].length}</span></div>${g[k].map(person).join('')}</div>`).join('')||'<p class="empty">مفيش بيانات.</p>'}</div>`}
+  if(dirTab===0)body=`<div class="dir-grid">${(isAdmin()?st:d).map(p=>`<article class="request-item"><strong>${E(p.full_name||'—')}</strong>${isAdmin()?' '+tag(p):p.role==='admin'?' <span class="status approved">مسؤول</span>':''}<p style="margin:6px 0 0">${p.service_name?'خادم بخدمة: '+E(p.service_name):''}${p.service_keeper?'<br>أمين الخدمة: '+E(p.service_keeper):''}</p>${ct(p)}${isAdmin()?`<div class="row-btns"><button class="btn ghost" data-em="${p.id}">✏️ تعديل</button></div>`:''}</article>`).join('')||'<p class="empty">لا يوجد خدام في الفهرس.</p>'}</div>`;
+  else if(dirTab===2)body=`<div class="dir-grid">${st.map(p=>`<article class="request-item">${person(p)}${tag(p)}<p style="margin:6px 0 0">البريد: ${E(p.email||'—')}<br>الخدمات: ${E(svs(p).join('، ')||'—')}<br>أمين الخدمة: ${E(p.service_keeper||'—')}</p><div class="row-btns"><button class="btn ghost" data-em="${p.id}">✏️ تعديل</button></div></article>`).join('')||'<p class="empty">مفيش بيانات.</p>'}</div>`;
   else{const g={};m.forEach(p=>String(p.service_name||'').split('،').forEach(k=>{k=k.trim();(g[k]=g[k]||[]).push(p)}));
     body=`<p class="muted">للمعرفة فقط، منفصل عن جدول الخدمات. التقسيم حسب اللي كتبه كل واحد في التسجيل.</p><div class="dir-grid">${Object.keys(g).sort().map(k=>`<div class="request-item"><div class="request-top"><strong>${E(k||'بدون خدمة')}</strong><span class="status">${g[k].length}</span></div>${g[k].map(p=>`<p style="margin:8px 0 0"><b>${E(p.full_name||'—')}</b> <span class="muted">${p.role==='server'?'(خادم)':'(عضو)'}</span>${p.service_keeper?'<br><span class="muted">أمين الخدمة: '+E(p.service_keeper)+'</span>':''}</p>${ct(p)}<div class="row-btns"><button class="btn ghost" data-em="${p.id}">✏️ تعديل</button></div>`).join('')}<div class="row-btns"><button class="btn ghost" data-rn="${E(k)}">تعديل اسم الخدمة</button></div></div>`).join('')||'<p class="empty">مفيش بيانات.</p>'}</div>`}
-  el.innerHTML=`<h2>📇 فهرس الخدام</h2>${tabs.length>1?`<div class="row-btns">${tabs.map((t,i)=>`<button class="btn ${i===dirTab?'primary':'ghost'}" data-dt="${i}">${t}</button>`).join('')}</div>`:''}${body}`;
+  el.innerHTML=`<h2>📇 فهرس الخدام</h2>${tabs.length>1?`<div class="row-btns">${tabs.map((t,i)=>`<button class="btn ${i===dirTab?'primary':'ghost'}" data-dt="${i}">${t}</button>`).join('')}</div>`:''}<input type="search" id="x-q" placeholder="🔍 دوّر بالاسم أو الرقم أو الخدمة"><p class="muted" id="x-n"></p>${body}`;
+  const nz=v=>String(v).replace(/[٠-٩]/g,c=>'٠١٢٣٤٥٦٧٨٩'.indexOf(c)).replace(/\+20/g,'0').replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي').toLowerCase().trim();
+  const find=()=>{const w=nz($('x-q').value),all=$$('.dir-grid > *',el);let n=0;all.forEach(c=>{const hit=!w||nz(c.textContent).includes(w);c.style.display=hit?'':'none';if(hit)n++});$('x-n').textContent=(dirTab===1?'عدد الخدمات: ':'العدد: ')+n};
+  $('x-q').oninput=find;find();
   $$('[data-dt]',el).forEach(b=>b.onclick=()=>{dirTab=+b.dataset.dt;loadDir()});
   $$('[data-em]',el).forEach(b=>b.onclick=async()=>{
     const p=[...st,...d,...m].find(x=>x.id===b.dataset.em);if(!p)return;
