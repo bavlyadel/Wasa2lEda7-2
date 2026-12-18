@@ -3,6 +3,7 @@
 const $=id=>document.getElementById(id),E=escapeHtml;
 const el=(h)=>{const d=document.createElement('div');d.innerHTML=h;return d.firstElementChild};
 const norm=v=>{const r=v.replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/\D/g,'').replace(/^(00)?20(?=1)/,'').replace(/^0/,'');return /^1[0125]\d{8}$/.test(r)?'+20'+r:null};
+const on=k=>{try{return JSON.parse(localStorage.getItem('x-feat')||'{}')[k]!==false}catch{return true}};
 const split=s=>String(s||'').split('،').map(x=>x.trim()).filter(Boolean);
 let names=[];
 const phoneInput=(v='')=>{const i=el('<input type="tel" inputmode="numeric" class="x-ph" placeholder="رقم تاني (اختياري)">');i.value=v;return i};
@@ -16,6 +17,7 @@ function picker(cur,change){
 /* صفحة إنشاء الحساب */
 let extra=[];
 async function signup(){
+  if((await db.rpc('signup_multi')).data===false)return;
   const r=await db.rpc('service_names');if(r.error)return;names=r.data||[];
   const s=$('service-name');s.type='hidden';s.after(picker('',v=>s.value=v));
   const wrap=el('<div class="stack"><button type="button" class="btn ghost">➕ رقم تاني</button></div>');
@@ -56,7 +58,7 @@ function ask(round,me){
   document.body.append(d);d.showModal()}
 const getRound=async()=>(await db.from('app_settings').select('value').eq('key','data_round').maybeSingle()).data?.value;
 async function check(){
-  if(later||$('x-dr'))return;const round=await getRound();if(!round||!round.active)return;
+  if(!on('round')||later||$('x-dr'))return;const round=await getRound();if(!round||!round.active)return;
   const me=(await db.from('profiles').select('full_name,phone,phones,service_name,service_keeper,role,approved,data_round').eq('id',currentUser.id).maybeSingle()).data;
   if(me&&me.approved!==false&&me.role!=='member'&&me.data_round!==round.id&&!$('x-dr')){names=(await db.rpc('service_names')).data||[];ask(round,me)}}
 /* إعدادات الأدمن */
@@ -74,7 +76,8 @@ async function panel(host){
   q('#du-go').onclick=()=>{const fields=[...b.querySelectorAll('[data-f]:checked')].map(c=>c.dataset.f);if(!fields.length||!confirm('تبدأ جولة تحديث جديدة؟'))return;put('data_round',{id:String(Date.now()),active:true,mandatory:!!q('#du-m').value,fields}).then(ok=>{if(ok){b.remove()}})};
   if(q('#du-end'))q('#du-end').onclick=()=>put('data_round',{...round,active:false}).then(ok=>{if(ok)b.remove()});
   if(round?.active){const r=await db.from('profiles').select('full_name,data_round').eq('approved',true).in('role',['server','admin']);const all=r.data||[],no=all.filter(p=>p.data_round!==round.id);
-    b.append(el(`<p>حدّثوا: ${all.length-no.length} من ${all.length}${no.length?'<br>لسه: '+no.map(p=>E(p.full_name||'')).join('، '):''}</p>`))}}
+    b.append(el(`<p>حدّثوا: ${all.length-no.length} من ${all.length}${no.length?'<br>لسه: '+no.map(p=>E(p.full_name||'')).join('، '):''}</p>`));
+    if(no.length){const t=el('<button type="button" class="btn">🔔 ذكّر المتأخرين</button>');t.onclick=async()=>{t.disabled=true;const x=await db.rpc('remind_late');g.textContent=x.error?'شغّل migration32: '+x.error.message:'اتبعت تذكير لـ '+x.data};b.append(t)}}}
 let done=null,busy=false;
 async function tick(){
   if(!db||!currentUser||!currentProfile||busy)return;busy=true;

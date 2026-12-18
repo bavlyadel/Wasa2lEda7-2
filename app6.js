@@ -84,7 +84,7 @@ const ITEMS=[
 ['-','للمسؤول فقط','',ADM],
 ['approvals','🛡','اعتماد الحسابات',ADM],
 ['admin','⚙️','إدارة الموقع والجدول',ADM],
-['settings','🎛','الفهرس والفيديو والقوايم',ADM],
+['settings','🎛','الإعدادات',ADM],
 ['attendance','🧾','الحضور والغياب',ADM]];
 let menuCfg={};
 const hiddenFor=(k,r)=>(menuCfg[k]||[]).includes(r)&&!(k==='settings'&&r==='admin');
@@ -138,7 +138,7 @@ async function loadDir(){
   const person=p=>`<p style="margin:8px 0 0"><b>${E(p.full_name||'—')}</b></p>${phs(p).map(n=>`<span class="muted">${E(n)}</span>${ct({phone:n})}`).join('')}`;
   const svs=p=>String(p.service_name||'').split('،').map(x=>x.trim()).filter(Boolean);if(dirTab>=tabs.length)dirTab=0;
   let body='';
-  if(dirTab===0)body=`<div class="dir-grid">${(isAdmin()?st:d).map(p=>`<article class="request-item"><strong>${E(p.full_name||'—')}</strong>${isAdmin()?' '+tag(p):p.role==='admin'?' <span class="status approved">مسؤول</span>':''}<p style="margin:6px 0 0">${p.service_name?'خادم بخدمة: '+E(p.service_name):''}${p.service_keeper?'<br>أمين الخدمة: '+E(p.service_keeper):''}</p>${ct(p)}${isAdmin()?`<div class="row-btns"><button class="btn ghost" data-em="${p.id}">✏️ تعديل</button></div>`:''}</article>`).join('')||'<p class="empty">لا يوجد خدام في الفهرس.</p>'}</div>`;
+  if(dirTab===0)body=`<div class="dir-grid">${(isAdmin()?st:d).map(p=>`<article class="request-item"><strong>${E(p.full_name||'—')}</strong>${isAdmin()?' '+tag(p):p.role==='admin'?' <span class="status approved">مسؤول</span>':''}<p style="margin:6px 0 0">${p.service_name?'خادم بخدمة: '+E(p.service_name):''}${p.service_keeper?'<br>أمين الخدمة: '+E(p.service_keeper):''}${isAdmin()?phs(p).slice(1).map(n=>'<br>رقم تاني: '+E(n)).join(''):''}</p>${ct(p)}${isAdmin()?`<div class="row-btns"><button class="btn ghost" data-em="${p.id}">✏️ تعديل</button></div>`:''}</article>`).join('')||'<p class="empty">لا يوجد خدام في الفهرس.</p>'}</div>`;
   else if(dirTab===2)body=`<div class="dir-grid">${st.map(p=>`<article class="request-item">${person(p)}${tag(p)}<p style="margin:6px 0 0">البريد: ${E(p.email||'—')}<br>الخدمات: ${E(svs(p).join('، ')||'—')}<br>أمين الخدمة: ${E(p.service_keeper||'—')}</p><div class="row-btns"><button class="btn ghost" data-em="${p.id}">✏️ تعديل</button></div></article>`).join('')||'<p class="empty">مفيش بيانات.</p>'}</div>`;
   else{const g={};m.forEach(p=>String(p.service_name||'').split('،').forEach(k=>{k=k.trim();(g[k]=g[k]||[]).push(p)}));
     body=`<p class="muted">للمعرفة فقط، منفصل عن جدول الخدمات. التقسيم حسب اللي كتبه كل واحد في التسجيل.</p><div class="dir-grid">${Object.keys(g).sort().map(k=>`<div class="request-item"><div class="request-top"><strong>${E(k||'بدون خدمة')}</strong><span class="status">${g[k].length}</span></div>${g[k].map(p=>`<p style="margin:8px 0 0"><b>${E(p.full_name||'—')}</b> <span class="muted">${p.role==='server'?'(خادم)':'(عضو)'}</span>${p.service_keeper?'<br><span class="muted">أمين الخدمة: '+E(p.service_keeper)+'</span>':''}</p>${ct(p)}<div class="row-btns"><button class="btn ghost" data-em="${p.id}">✏️ تعديل</button></div>`).join('')}<div class="row-btns"><button class="btn ghost" data-rn="${E(k)}">تعديل اسم الخدمة</button></div></div>`).join('')||'<p class="empty">مفيش بيانات.</p>'}</div>`}
