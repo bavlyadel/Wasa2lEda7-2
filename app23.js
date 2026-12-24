@@ -16,7 +16,11 @@ const box=(el,id,html)=>{let b=el.querySelector('#'+id);if(b)return null;b=docum
 /* ---------- ١) النسخة الاحتياطية ---------- */
 async function getAll(){const [s,a]=await Promise.all([db.from('services').select('*').order('service_date'),db.from('service_assignees').select('service_id,name,status')]);
   const A={};(a.data||[]).filter(x=>x.status!=='rejected').forEach(x=>(A[x.service_id]=A[x.service_id]||[]).push(x.name));
-  return (s.data||[]).map(x=>({...x,names:(A[x.id]||[]).join('، ')}))}
+  const live=(s.data||[]).map(x=>({...x,names:(A[x.id]||[]).join('، ')}));
+  try{const h=await db.from('schedule_history').select('service_id,title,service_date,service_time,location,name');const g={};
+    (h.data||[]).forEach(x=>{const k=x.service_id+'@'+x.service_date;(g[k]=g[k]||{id:k,title:x.title,service_date:x.service_date,service_time:x.service_time,location:x.location,needed:'',n:[]}).n.push(x.name)});
+    Object.values(g).forEach(o=>{if(!live.some(l=>String(l.id)===o.id.split('@')[0]&&String(l.service_date)===o.service_date))live.push({...o,names:o.n.join('، ')})})}catch{}
+  return live.sort((a,b)=>String(a.service_date).localeCompare(String(b.service_date)))}
 const inMonth=(rows,m)=>m?rows.filter(r=>String(r.service_date).slice(0,7)===m):rows;
 const dl=(name,blob)=>{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500)};
 function csv(rows){const q=v=>'"'+String(v==null?'':v).replace(/"/g,'""')+'"';

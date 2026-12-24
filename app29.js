@@ -8,19 +8,34 @@ const AUD={all:'الكل',servants:'الخدام',members:'الأعضاء',servi
 const svs=p=>String(p.service_name||'').split('،').map(x=>x.trim()).filter(Boolean);
 const hit=(e,p)=>e.audience==='all'||(e.audience==='servants'&&p.role!=='member')||(e.audience==='members'&&p.role==='member')||(e.audience==='services'&&svs(p).some(x=>e.services.includes(x)))||(e.audience==='people'&&e.people.includes(p.id));
 const fmt=d=>d?new Date(d+'T12:00').toLocaleDateString('ar-EG',{weekday:'long',day:'numeric',month:'long'}):'';
-let last=0,mine={};
+let last=0,mine={},ptab='up';
+async function rsvp(e){const b=e.target.closest('[data-r]');if(!b)return;const[i,v]=b.dataset.r.split(':');
+  const r=v?await db.from('event_replies').upsert({event_id:i,user_id:currentUser.id,answer:v}):await db.from('event_replies').delete().eq('event_id',i).eq('user_id',currentUser.id);
+  if(!r.error){last=0;home();if($('x-evp')&&$('x-evp').offsetParent)window.xLoadEv()}}
+const card=(e,a)=>`<article class="request-item"><strong>${E(e.title)}</strong><p class="muted">${E(fmt(e.event_date))}${e.when_text?' · '+E(e.when_text):''}</p>${e.details?`<p style="white-space:pre-wrap">${E(e.details)}</p>`:''}${e.needs?`<p><b>محتاجين:</b> ${E(e.needs)}</p>`:''}${e.reply_by?`<p class="muted">الرد قبل ${E(fmt(e.reply_by))}</p>`:''}<div class="row-btns">${a?`<b>ردّك: ${a==='y'?'هحضر ✔':'مش هقدر'}</b><button class="btn ghost" data-r="${e.id}:">تغيير</button>`:`<button class="btn primary" data-r="${e.id}:y">هحضر</button><button class="btn ghost" data-r="${e.id}:n">مش هقدر</button>`}</div></article>`;
+/* صفحة الفعاليات (قايمة جانبية) */
+window.xLoadEv=async function(){
+  const host=window.xEnsure('x-evp'),adm=currentProfile&&currentProfile.role==='admin',T=[['up','الجاية'],...(adm?[['manage','إدارة'],['past','اللي فاتت']]:[])];
+  if(!T.some(x=>x[0]===ptab))ptab='up';
+  host.innerHTML=`<h2>🎉 الفعاليات</h2><div class="row-btns">${T.map(([k,t])=>`<button type="button" class="btn ${k===ptab?'primary':'ghost'}" data-pt="${k}">${t}</button>`).join('')}</div><div id="evp-b" class="stack"></div>`;
+  host.querySelectorAll('[data-pt]').forEach(b=>b.onclick=()=>{ptab=b.dataset.pt;window.xLoadEv()});
+  if(!host.dataset.h){host.dataset.h='1';host.addEventListener('click',rsvp)}
+  const body=$('evp-b');
+  if(ptab==='manage')return admin(body);
+  if(ptab==='past'){const r=await db.from('events').select('*').lt('event_date',today()).order('event_date',{ascending:false}).limit(40),rp=(await db.from('event_replies').select('event_id,answer')).data||[];
+    body.innerHTML=(r.data||[]).map(e=>{const x=rp.filter(z=>z.event_id===e.id);return `<article class="request-item"><b>${E(e.title)}</b> <span class="muted">${E(fmt(e.event_date))}</span><p>هحضر: ${x.filter(z=>z.answer==='y').length} · مش هقدر: ${x.filter(z=>z.answer==='n').length}</p></article>`}).join('')||'<p class="muted">مفيش فعاليات فاتت.</p>';return}
+  const q=await db.from('events').select('*').gte('event_date',today()).order('event_date'),rr=await db.from('event_replies').select('event_id,answer').eq('user_id',currentUser.id),m={};(rr.data||[]).forEach(x=>m[x.event_id]=x.answer);
+  body.innerHTML=(q.data||[]).map(e=>card(e,m[e.id])).join('')||'<p class="muted">مفيش فعاليات جاية.</p>'};
 async function home(){
   if(!on('events')){$('x-ev')?.remove();return}
   let box=$('x-ev');
   if(!box){const v=$('app-view');box=make('section','x-ev','panel pad stack');box.dataset.v='home';const a=$('x-ann');v.insertBefore(box,a?a.nextSibling:v.firstChild);last=0;
-    box.addEventListener('click',async e=>{const b=e.target.closest('[data-r]');if(!b)return;const[i,v]=b.dataset.r.split(':');
-      const r=v?await db.from('event_replies').upsert({event_id:i,user_id:currentUser.id,answer:v}):await db.from('event_replies').delete().eq('event_id',i).eq('user_id',currentUser.id);
-      if(!r.error){last=0;home()}})}
+    box.addEventListener('click',rsvp)}
   if(Date.now()-last>60000){last=Date.now();
     const q=await db.from('events').select('*').gte('event_date',today()).order('event_date');
     const rr=await db.from('event_replies').select('event_id,answer').eq('user_id',currentUser.id);mine={};(rr.data||[]).forEach(x=>mine[x.event_id]=x.answer);
     const L=q.data||[];box.dataset.n=L.length;
-    box.innerHTML='<h2>📅 فعاليات</h2>'+L.map(e=>{const a=mine[e.id];return `<article class="request-item"><strong>${E(e.title)}</strong><p class="muted">${E(fmt(e.event_date))}${e.when_text?' · '+E(e.when_text):''}</p>${e.details?`<p style="white-space:pre-wrap">${E(e.details)}</p>`:''}${e.needs?`<p><b>محتاجين:</b> ${E(e.needs)}</p>`:''}${e.reply_by?`<p class="muted">الرد قبل ${E(fmt(e.reply_by))}</p>`:''}<div class="row-btns">${a?`<b>ردّك: ${a==='y'?'هحضر ✔':'مش هقدر'}</b><button class="btn ghost" data-r="${e.id}:">تغيير</button>`:`<button class="btn primary" data-r="${e.id}:y">هحضر</button><button class="btn ghost" data-r="${e.id}:n">مش هقدر</button>`}</div></article>`}).join('')}
+    box.innerHTML='<h2>📅 فعاليات</h2>'+L.map(e=>card(e,mine[e.id])).join('')}
   box.style.display=(sessionStorage.getItem('xview')||'home')==='home'&&+box.dataset.n?'':'none'}
 async function admin(host){
   const b=make('div','x-evw','stack');host.append(b);
@@ -50,5 +65,5 @@ async function admin(host){
     q('#ev-m').textContent=r.error?r.error.message:'اتنشر ✅';if(!r.error){['t','d','w','x','n','c','l'].forEach(k=>q('#ev-'+k).value='');last=0;list()}};
   list()}
 setInterval(()=>{if(!db||!currentUser||!currentProfile)return;home();
-  const s=$('x-set');if(currentProfile.role==='admin'&&s&&s.offsetParent){if(!on('events'))$('x-evw')?.remove();else if(!$('x-evw'))admin(s)}},700);
+  },700);
 })();
