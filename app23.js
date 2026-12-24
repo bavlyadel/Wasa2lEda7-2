@@ -17,7 +17,7 @@ const box=(el,id,html)=>{let b=el.querySelector('#'+id);if(b)return null;b=docum
 async function getAll(){const [s,a]=await Promise.all([db.from('services').select('*').order('service_date'),db.from('service_assignees').select('service_id,name,status')]);
   const A={};(a.data||[]).filter(x=>x.status!=='rejected').forEach(x=>(A[x.service_id]=A[x.service_id]||[]).push(x.name));
   const live=(s.data||[]).map(x=>({...x,names:(A[x.id]||[]).join('، ')}));
-  try{const h=await db.from('schedule_history').select('service_id,title,service_date,service_time,location,name');const g={};
+  try{const h=await db.from('service_staff_log').select('service_id,title,service_date,service_time,location,name');const g={};
     (h.data||[]).forEach(x=>{const k=x.service_id+'@'+x.service_date;(g[k]=g[k]||{id:k,title:x.title,service_date:x.service_date,service_time:x.service_time,location:x.location,needed:'',n:[]}).n.push(x.name)});
     Object.values(g).forEach(o=>{if(!live.some(l=>String(l.id)===o.id.split('@')[0]&&String(l.service_date)===o.service_date))live.push({...o,names:o.n.join('، ')})})}catch{}
   return live.sort((a,b)=>String(a.service_date).localeCompare(String(b.service_date)))}

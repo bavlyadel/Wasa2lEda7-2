@@ -4,7 +4,7 @@ const $=id=>document.getElementById(id),E=escapeHtml;
 let ym=null,box=null,busy=false;
 async function load(){
   const m=$('xh-m').value;if(!m)return;const a=m+'-01',n=new Date(Date.UTC(+m.slice(0,4),+m.slice(5,7),1)).toISOString().slice(0,10);
-  const r=await db.from('schedule_history').select('title,service_date,name').gte('service_date',a).lt('service_date',n).order('service_date');
+  const r=await db.from('service_staff_log').select('title,service_date,name').gte('service_date',a).lt('service_date',n).order('service_date');
   if(r.error){$('xh-l').innerHTML='<p class="muted">شغّل migration34 في Supabase.</p>';return}
   const g={};(r.data||[]).forEach(x=>{const k=x.service_date+'|'+x.title;(g[k]=g[k]||[]).push(x.name)});
   $('xh-l').innerHTML=Object.keys(g).map(k=>{const[d,t]=k.split('|');return `<div class="request-item"><b>${E(t)}</b> <span class="muted">${E(new Date(d+'T12:00').toLocaleDateString('ar-EG',{weekday:'long',day:'numeric',month:'long'}))}</span><div>${E(g[k].join('، '))}</div></div>`}).join('')||'<p class="muted">مفيش خدمات محفوظة في الشهر ده.</p>'}
@@ -14,7 +14,7 @@ async function att(){
   const box=$('at-body'),di=$('at-date');if(!box||!di||!di.value)return;const d=di.value,key=d+':'+(box.dataset.n||0);
   if(box.dataset.hx===key||box.dataset.hxb)return;box.dataset.hxb='1';
   try{
-    const [h,t,ds]=await Promise.all([db.from('schedule_history').select('service_id,title,name,user_id').eq('service_date',d).not('user_id','is',null),db.from('attendance').select('service_id,user_id,status').eq('service_date',d),db.from('schedule_history').select('service_date').order('service_date',{ascending:false}).limit(60)]);
+    const [h,t,ds]=await Promise.all([db.from('service_staff_log').select('service_id,title,name,user_id').eq('service_date',d).not('user_id','is',null),db.from('attendance').select('service_id,user_id,status').eq('service_date',d),db.from('service_staff_log').select('service_date').order('service_date',{ascending:false}).limit(60)]);
     if(h.error||!$('at-body')||$('at-date').value!==d)return;
     const st={};(t.data||[]).forEach(x=>st[x.service_id+'|'+x.user_id]=x.status);
     const have=new Set([...box.querySelectorAll('[data-m][data-s]')].map(b=>b.dataset.s+'|'+b.dataset.u)),g={};

@@ -12,13 +12,14 @@ const nm=r=>(r.names&&r.names.length)?r.names.join('، '):'';
 const st=r=>r.cancelled?'ملغاة':r.projected?'متوقّع':r.source==='attendance'?'من سجل الحضور':'';
 const who=r=>r.cancelled?'🚫 ملغاة':(nm(r)||(r.projected?'لسه ما اتحدد حد (متوقّع)':'—'));
 let ok=null,months=[],last=0;
-async function snap(){if(Date.now()-last<60000)return;last=Date.now();try{await db.rpc('history_snap_all')}catch{}}
+const tmo=(p,ms)=>Promise.race([p,new Promise((_,j)=>setTimeout(()=>j(new Error('انتهت المهلة: قاعدة البيانات مش بترد، جرّب تاني بعد شوية')),ms))]);
+async function snap(){if(Date.now()-last<60000)return;last=Date.now();try{await tmo(db.rpc('history_snap_all'),6000)}catch{}}
 async function loadMonths(){const r=await db.rpc('history_months');if(r.error){ok=false;return}ok=true;months=r.data||[]}
 function rangeOf(f,t,m){
   if(f||t)return{from:f||null,to:t||null,label:(f||'البداية')+' إلى '+(t||'النهاية')};
   if(m&&m!=='all'){const [y,mo]=m.split('-').map(Number),ld=new Date(Date.UTC(y,mo,0)).getUTCDate();return{from:m+'-01',to:m+'-'+String(ld).padStart(2,'0'),label:m}}
   return{from:null,to:null,label:'كل السجل'}}
-async function fetchRows(rg){await snap();const r=await db.rpc('history_list',{p_from:rg.from,p_to:rg.to});if(r.error)throw r.error;return r.data||[]}
+async function fetchRows(rg){await snap();const r=await tmo(db.rpc('history_list',{p_from:rg.from,p_to:rg.to}),25000);if(r.error)throw r.error;return r.data||[]}
 const group=rows=>{const g=[];rows.forEach(r=>{let x=g[g.length-1];if(!x||x.d!==r.service_date){x={d:r.service_date,rows:[]};g.push(x)}x.rows.push(r)});return g};
 function csv(rows){const q=v=>'"'+String(v==null?'':v).replace(/"/g,'""')+'"';
   return '﻿'+['التاريخ','اليوم','الخدمة','الميعاد','المكان','المكلّفين','المطلوب','الحالة'].map(q).join(',')+'\r\n'
